@@ -1,7 +1,11 @@
 /* Small building blocks for putting words on the screen and waiting for people. */
 import { gsap } from 'gsap';
 
-export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/**
+ * A gentler version without camera movement, for friends who get dizzy from motion: add ?calm to the link.
+ * It isn't switched on by a phone's own setting, because many people have that on without knowing it.
+ */
+export const calm = new URLSearchParams(location.search).has('calm');
 
 const story = document.getElementById('story')!;
 
@@ -39,9 +43,8 @@ export function light(node: HTMLElement, seconds = 1.8, delay = 0) {
       duration: seconds,
       delay,
       ease: 'sine.inOut',
-      onComplete: () => node.classList.add('whole'),
     }),
-  );
+  ).then(() => node.classList.add('whole')); // Done, so phones can stop masking it
 }
 
 export const appear = (node: Element, seconds = 1, delay = 0) =>

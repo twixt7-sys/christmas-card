@@ -19,7 +19,7 @@ body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background: var(--night);
+  background: #000;
 }
 
 body {
@@ -41,7 +41,7 @@ body {
   display: block;
 }
 .veil {
-  background: var(--night);
+  background: #000;
   pointer-events: none;
 }
 .flash {

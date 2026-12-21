@@ -56,6 +56,7 @@ function soundButton(sound: Sound) {
 }
 
 async function main() {
+  const started = performance.now();
   // While working on the scenery: /?scenery shows the valley alone
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('scenery')) {
     Object.assign(window, { valley: await buildWorld() });
@@ -71,7 +72,7 @@ async function main() {
   // While editing: /?from=letter starts there. Also gift, messages, star and finale.
   let from = import.meta.env.DEV ? new URLSearchParams(location.search).get('from') : null;
 
-  if (!from) await opening(drawOpening(), building);
+  if (!from) await opening(drawOpening(), building, started);
   const world = await building;
 
   document.addEventListener('visibilitychange', () => {

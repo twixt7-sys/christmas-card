@@ -11,11 +11,13 @@ import { typeOut } from './typing';
 const NAME_LIMIT = 40;
 const withName = (text: string, name: string) => text.replaceAll('{name}', name);
 
-/* 1. Silent and dark. One line. Then a single window, far away. */
-export async function opening(line: string, world: Promise<World>) {
+const BLACK = 3000; // milliseconds of nothing at all before the first line
+
+/* 1. Silent and black. One line. Then a single window, far away. */
+export async function opening(line: string, world: Promise<World>, started: number) {
+  await wait(Math.max(0, BLACK - (performance.now() - started)));
   const p = el('p', {}, line);
   const s = scene('opening', p);
-  await wait(900);
   await light(p, 3.2);
   const [w] = await Promise.all([world, waitOrTap(1500)]);
   w.reveal(calm ? 0.8 : 4.5);

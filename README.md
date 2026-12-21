@@ -28,6 +28,8 @@ In the texts, `{name}` turns into the name your friend typed.
 
 Secret notes only appear when that name is typed, but they are part of a public page. Someone who knows how to look through a page's code could find them, so don't put anything truly private there.
 
+For a friend who gets dizzy from movement, add `?calm` to the end of the link. The camera then fades between views instead of travelling.
+
 ## Publish it with GitHub Pages
 
 1. Create a repository on GitHub. With a free account it has to be public for Pages to work.
