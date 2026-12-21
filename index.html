@@ -21,6 +21,37 @@
     <style>
       html { background: #000; }
     </style>
+    <script>
+      // If the connection drops while the card is opening, try again. Otherwise it would stay black.
+      (function () {
+        var waiting = false;
+        function again() {
+          location.reload();
+        }
+        addEventListener(
+          'error',
+          function (event) {
+            var part = event.target;
+            if (waiting || (part.tagName !== 'SCRIPT' && part.rel !== 'stylesheet')) return;
+            waiting = true;
+            var tries = 5;
+            try {
+              tries = Number(sessionStorage.getItem('tries')) || 0;
+              sessionStorage.setItem('tries', String(tries + 1));
+            } catch (e) {}
+            if (tries > 9) {
+              var button = document.createElement('button');
+              button.textContent = 'The connection dropped. Tap to try again.';
+              button.style.cssText = 'position:fixed;inset:0;width:100%;padding:2rem;border:0;background:#000;color:#eef4fb;font:1.25rem Georgia,serif';
+              button.onclick = again;
+              document.body.appendChild(button);
+            } else if (navigator.onLine === false) addEventListener('online', again);
+            else setTimeout(again, 500 + tries * 700);
+          },
+          true
+        );
+      })();
+    </script>
   </head>
   <body>
     <canvas id="world" aria-hidden="true"></canvas>

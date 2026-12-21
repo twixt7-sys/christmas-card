@@ -76,6 +76,11 @@ async function stayLit() {
 }
 
 async function main() {
+  try {
+    sessionStorage.removeItem('tries'); // The page has loaded. See the script in index.html
+  } catch {
+    /* Storage is turned off */
+  }
   const started = performance.now();
   // While working on the scenery: /?scenery shows the valley alone
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('scenery')) {
