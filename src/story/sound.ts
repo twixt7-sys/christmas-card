@@ -47,6 +47,9 @@ export class Sound {
   private piano!: GainNode;
   private song: HTMLAudioElement | null = null;
   private playing: 'nothing' | 'box' | 'carols' = 'nothing';
+  /** The piano should take over as soon as its file has arrived. */
+  private due = false;
+  private tries = 0;
   private timer = 0;
   private pass = 0;
   private startAt = 0;
@@ -101,16 +104,33 @@ export class Sound {
     const el = new Audio(carolsFile);
     el.loop = true;
     el.preload = 'auto';
+    // When the connection drops, the music box covers for the piano until the file has arrived
     el.addEventListener('error', () => {
-      this.song = null;
-      if (this.playing === 'carols') this.start(); // The music box goes on instead
+      if (this.playing === 'carols') {
+        this.start();
+        this.due = true;
+      }
+      if (this.tries++ > 12) return;
+      setTimeout(() => {
+        if (!el.error) return;
+        el.load();
+        if (this.due) this.playPiano();
+      }, Math.min(8, this.tries) * 1000);
+    });
+    el.addEventListener('playing', () => {
+      this.tries = 0;
+      if (!this.due) return;
+      this.due = false;
+      this.playing = 'carols';
+      this.quietBox(3);
+      this.glide(this.piano.gain, 0.95, 0.4);
     });
     ctx.createMediaElementSource(el).connect(this.piano);
     this.song = el;
     // A short silent start now, so the real start doesn't need another tap
     el.play().then(
       () => {
-        if (this.playing === 'carols') return;
+        if (this.due || this.playing === 'carols') return;
         el.pause();
         el.currentTime = 0;
       },
@@ -134,6 +154,7 @@ export class Sound {
   /** The music box, from the moment the gift opens. */
   start() {
     this.playing = 'box';
+    this.due = false;
     if (!this.ctx) return;
     this.glide(this.box.dry.gain, 0.8, 0.05);
     this.glide(this.box.echo.gain, 0.8, 0.05);
@@ -143,19 +164,23 @@ export class Sound {
   /** The piano takes over. Call it inside the tap that lights the star. The file begins with a short silence, for the chime. */
   carols() {
     const el = this.song;
-    if (!this.ctx || !el) return; // The music box simply plays on
-    this.playing = 'carols';
-    this.quietBox(3);
-    this.glide(this.piano.gain, 0.95, 0.4);
-    el.currentTime = 0;
-    el.play().catch(() => {
+    if (!el) return;
+    this.due = true;
+    this.tries = 0;
+    if (el.error) el.load();
+    else el.currentTime = 0;
+    this.playPiano();
+  }
+  private playPiano() {
+    this.song?.play().catch((err: DOMException) => {
       // Still blocked: try again the next time they touch the screen
-      addEventListener('pointerup', () => this.playing === 'carols' && void el.play().catch(() => {}), { once: true });
+      if (err.name === 'NotAllowedError') addEventListener('pointerup', () => this.due && this.playPiano(), { once: true });
     });
   }
 
   stop(seconds: number) {
     this.playing = 'nothing';
+    this.due = false;
     if (!this.ctx) return;
     this.quietBox(seconds);
     this.glide(this.piano.gain, 0, seconds);
@@ -172,7 +197,7 @@ export class Sound {
     if (!this.ctx) return;
     if (on) {
       void this.ctx.resume();
-      if (this.playing === 'carols') void this.song?.play().catch(() => {});
+      if (this.due || this.playing === 'carols') this.playPiano();
     } else {
       this.song?.pause();
       void this.ctx.suspend();
