@@ -199,16 +199,16 @@ export async function messages(world: World, name: string, set: MessageSet) {
     const node = el('p', { className: 'line' }, lines[i]);
     holder.replaceChildren(node);
     void light(node, 1.5);
-    const step = await turn(s, readingTime(lines[i]));
+    const step = await turn(s, readingTime(lines[i]), i > 0);
     if (i >= 1) void fade(hint, 0.6);
     await fade(node, step === 'waited' ? 0.8 : 0.35);
-    i = step === 'back' ? Math.max(0, i - 1) : i + 1;
+    i += step === 'back' ? -1 : 1;
   }
   s.remove();
 }
 
-/** Goes on by itself, on a tap, or back with a tap on the left. Holding pauses it. */
-function turn(area: HTMLElement, ms: number) {
+/** Goes on by itself or on a tap anywhere. Holding pauses it. The left arrow key goes back, if there is something to go back to. */
+function turn(area: HTMLElement, ms: number, canGoBack: boolean) {
   return new Promise<'waited' | 'on' | 'back'>((ok) => {
     let left = ms;
     let last = performance.now();
@@ -222,24 +222,25 @@ function turn(area: HTMLElement, ms: number) {
       ok(how);
     };
     const o = { signal: off.signal };
-    area.addEventListener('pointerdown', () => void (pressed = performance.now()), o);
+    // The times come from the touches themselves, so a busy phone doesn't mistake a tap for a hold
+    area.addEventListener('pointerdown', (e) => void (pressed = e.timeStamp), o);
     area.addEventListener('pointercancel', () => void (pressed = 0), o);
     area.addEventListener('contextmenu', (e) => e.preventDefault(), o);
     area.addEventListener(
       'pointerup',
       (e) => {
-        const quick = pressed && performance.now() - pressed < 400;
+        const quick = pressed && e.timeStamp - pressed < 500;
         pressed = 0;
-        const onHint = (e.target as Element).closest('.hint');
-        if (quick) end(!onHint && e.clientX < innerWidth * 0.28 ? 'back' : 'on');
+        if (quick) end('on');
       },
       o,
     );
     addEventListener(
       'keydown',
       (e) => {
-        if (e.key === 'ArrowLeft') end('back');
-        else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
+        if (e.key === 'ArrowLeft') {
+          if (canGoBack) end('back');
+        } else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
           end('on');
         }
