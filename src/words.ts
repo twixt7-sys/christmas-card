@@ -486,7 +486,9 @@ export const ui = {
   finale: `Merry Christmas`,
   touchSky: `Touch the sky.`,
   wish: `Make a wish`,
-  wishThink: `Think of it now. Nobody else will know.`,
+  /** Shown one line at a time. */
+  wishWords: [`close your eyes,`, `say your prayers,`, `and make a wish.`],
+  wishDone: `I'm done praying`,
   wishGone: `It's on its way.`,
   readAgain: `Read the letter again`,
   letterClose: `Back to the tree`,

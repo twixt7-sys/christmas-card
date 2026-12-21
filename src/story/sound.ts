@@ -178,6 +178,16 @@ export class Sound {
     });
   }
 
+  /** Turns the music down while someone prays, and back up afterwards. */
+  hush(on: boolean) {
+    if (!this.ctx) return;
+    const part = on ? 0.55 : 1;
+    if (this.playing === 'carols') this.glide(this.piano.gain, 0.95 * part, 2.5);
+    if (this.playing !== 'box') return;
+    this.glide(this.box.dry.gain, 0.8 * part, 2.5);
+    this.glide(this.box.echo.gain, 0.8 * part, 2.5);
+  }
+
   stop(seconds: number) {
     this.playing = 'nothing';
     this.due = false;
@@ -216,6 +226,13 @@ export class Sound {
     if (!this.ctx) return;
     const i = Math.round(Math.min(1, Math.max(0, height)) * (SKY_NOTES.length - 1));
     this.tine(this.bells, SKY_NOTES[i], this.ctx.currentTime + 0.01, 0.13, 3);
+  }
+
+  /** Soft bells, falling with the star that carries a wish. */
+  fallingStar() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.05;
+    [...SKY_NOTES].reverse().forEach((n, i) => this.tine(this.bells, n, t + i * 0.19, 0.05 + i * 0.006, 3));
   }
 
   /** Sleigh bells passing in the distance. */

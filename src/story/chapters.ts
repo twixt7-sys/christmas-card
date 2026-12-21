@@ -459,14 +459,29 @@ export async function finale(world: World, sound: Sound, name: string, set: Mess
     s.dataset.away = 'yes';
     await fade(s, 0.7);
     void world.go('wish', 3.4);
-    const p = el('p', { attrs: { 'aria-live': 'polite' } }, ui.wishThink);
-    const w = scene('wish', p);
-    await light(p, 1.8, 0.6);
-    await wait(4200);
-    await fade(p, 0.9);
+    // The music goes quiet, and they take as long as they need
+    sound.hush(true);
+    const lines = ui.wishWords.map((text) => el('p', {}, text));
+    const done = el('button', { className: 'tag', type: 'button' }, ui.wishDone);
+    const w = scene('wish', el('div', {}, ...lines), done);
+    gsap.set([...lines, done], { autoAlpha: 0 });
+    await wait(700);
+    for (const line of lines) {
+      gsap.set(line, { autoAlpha: 1 });
+      await light(line, 1.5);
+      await waitOrTap(900);
+    }
+    void appear(done, 1.2);
+    gsap.set(done, { visibility: 'visible' }); // Something hidden can't be focused
+    done.focus({ preventScroll: true });
+    await new Promise<void>((ok) => done.addEventListener('click', () => ok(), { once: true }));
+    await Promise.all([...lines, done].map((node) => fade(node, 0.9)));
+
+    sound.hush(false);
+    sound.fallingStar();
     await world.shootingStar();
-    p.textContent = ui.wishGone;
-    gsap.set(p, { autoAlpha: 1 });
+    const p = el('p', { attrs: { role: 'status' } }, ui.wishGone);
+    w.replaceChildren(p);
     await light(p, 1.4);
     await wait(2600);
     await leave(w, 0.9);
