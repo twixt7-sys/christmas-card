@@ -20,10 +20,9 @@ export interface World {
   darkenStar(): void;
   flySleigh(): void;
   shootingStar(): Promise<void>;
+  /** Paper lanterns rise from the village, one after another, for as long as this is on. */
+  lanterns(on: boolean): void;
+  /** Lights a star where the screen was touched. 0 to 1 from the left and from the top. */
+  touchSky(x: number, y: number): void;
   setRunning(on: boolean): void;
-}
-
-export interface WorldOptions {
-  canvas: HTMLCanvasElement;
-  calm: boolean;
 }

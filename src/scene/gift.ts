@@ -283,13 +283,13 @@ export function buildGift() {
   return {
     group,
     state,
-    update(time: number, calm: boolean) {
+    update(time: number) {
       const h = state.hold;
       const o = state.open;
       const bright = Math.max(h * h * 0.62, state.glow);
       shared.uGift.value = bright;
 
-      const shiver = calm ? 0 : h * h * (1 - smooth(0, 0.08, o));
+      const shiver = h * h * (1 - smooth(0, 0.08, o));
       turn.position.set(Math.sin(time * 47) * 0.014 * shiver, Math.abs(Math.sin(time * 31)) * 0.022 * shiver, Math.cos(time * 53) * 0.012 * shiver);
       turn.rotation.z = Math.sin(time * 41) * 0.013 * shiver;
 
@@ -298,7 +298,7 @@ export function buildGift() {
       const fly = smooth(0.04, 1, o);
       const rise = Math.sin(Math.PI * Math.pow(fly, 0.75)) * 2.1;
       lid.position.set(fly * -1.25, H + lift + rise - fly * (H - 0.42), fly * -0.85);
-      lid.rotation.set(-0.95 * fly - (calm ? 0 : Math.sin(time * 37) * 0.012 * shiver), -0.5 * fly, 0.62 * fly + rise * 0.18);
+      lid.rotation.set(-0.95 * fly - Math.sin(time * 37) * 0.012 * shiver, -0.5 * fly, 0.62 * fly + rise * 0.18);
       bow.shape(clamp(smooth(0.1, 1, h) * 0.72 + smooth(0, 0.25, o) * 0.28));
       bendStraps(Math.max(smooth(0.55, 1, h) * 0.16, smooth(0, 0.5, o)), lift * (1 - o));
 

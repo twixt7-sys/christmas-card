@@ -2,10 +2,9 @@
 import { gsap } from 'gsap';
 import type { World } from '../scene/types';
 import { replies, secretNotes, signedBy, signOff, typingSpeed, ui, type MessageSet } from '../words';
-import { photoCount, shuffled } from './media';
 import { remembered } from './memory';
 import type { Sound } from './sound';
-import { appear, calm, el, fade, leave, light, readingTime, scene, wait, waitOrTap } from './stage';
+import { appear, el, fade, leave, light, readingTime, scene, shuffled, wait, waitOrTap } from './stage';
 import { typeOut } from './typing';
 
 const NAME_LIMIT = 40;
@@ -20,7 +19,7 @@ export async function opening(line: string, world: Promise<World>, started: numb
   const s = scene('opening', p);
   await light(p, 3.2);
   const [w] = await Promise.all([world, waitOrTap(1500)]);
-  w.reveal(calm ? 0.8 : 4.5);
+  w.reveal(4.5);
   await waitOrTap(Math.max(4200, readingTime(line)));
   await leave(s, 1.4);
 }
@@ -43,7 +42,7 @@ export function askName(world: World, sound: Sound): Promise<string> {
   const form = el('form', { noValidate: true, autocomplete: 'on' }, label, input, problem, button);
   const s = scene('name', form);
 
-  void world.go('name', calm ? 0 : 9);
+  void world.go('name', 9);
   void light(label, 1.6);
   void appear(input, 1, 0.9);
   void appear(button, 1, 1.3);
@@ -89,6 +88,15 @@ export async function greeting(world: World, name: string) {
   await leave(s, 0.9);
 }
 
+/** Phones that can, vibrate. */
+function buzz(pattern: number | number[]) {
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* Not available on this device */
+  }
+}
+
 /* 4. Hold the gift for three seconds. */
 export async function gift(world: World, sound: Sound) {
   const how = el('p', { className: 'how', id: 'how' }, ui.hold);
@@ -102,6 +110,7 @@ export async function gift(world: World, sound: Sound) {
     let p = 0;
     let last = performance.now();
     let done = false;
+    let nextKnock = 0;
 
     const press = () => {
       if (done || holding) return;
@@ -111,6 +120,7 @@ export async function gift(world: World, sound: Sound) {
     const release = () => {
       if (done || !holding || hands) return;
       holding = false;
+      buzz(0);
       if (p > 0.12) how.textContent = ui.holdAgain;
       gsap.to(how, { opacity: 1, duration: 0.7, delay: 0.25, overwrite: true });
     };
@@ -143,6 +153,11 @@ export async function gift(world: World, sound: Sound) {
       const dt = Math.min(now - last, 500) / 1000;
       last = now;
       p = holding ? Math.min(1, p + dt / 3) : Math.max(0, p - dt / 0.9);
+      // Small knocks from inside, closer together as it's about to open
+      if (holding && now > nextKnock) {
+        buzz(6 + 16 * p);
+        nextKnock = now + 420 - 330 * p;
+      }
       world.setHold(p);
       if (p >= 1) {
         done = true;
@@ -154,68 +169,39 @@ export async function gift(world: World, sound: Sound) {
     requestAnimationFrame(tick);
   });
 
-  try {
-    navigator.vibrate?.([30, 60, 120]);
-  } catch {
-    /* Not available on this device */
-  }
+  buzz([30, 60, 120]);
   sound.unlock();
   sound.start();
   s.remove();
   const flash = el('div', { className: 'flash' });
   document.body.append(flash);
-  gsap.timeline({ onComplete: () => flash.remove() }).to(flash, { opacity: calm ? 0.3 : 0.75, duration: 0.18 }).to(flash, { opacity: 0, duration: 1.9, ease: 'power2.out' });
+  gsap.timeline({ onComplete: () => flash.remove() }).to(flash, { opacity: 0.75, duration: 0.18 }).to(flash, { opacity: 0, duration: 1.9, ease: 'power2.out' });
   world.setLights(0.16, 6);
   await world.openGift();
 }
 
 /* 5. Short messages, one at a time. Each one lights more of the tree. */
-export async function messages(world: World, name: string, set: MessageSet, prints: HTMLImageElement[]) {
-  type Beat = { line: number; text?: string; photo?: HTMLImageElement; tilt?: number };
-  const beats: Beat[] = set.messages.map((m, line) => ({ line, text: withName(m, name) }));
-  const last = Math.max(1, beats.length - 1);
-  const wanted = Math.min(photoCount, 6, last - 1);
-  let used = 0;
-  let asked = -1;
-
-  /** Photos are spread evenly between the messages. One that isn't loaded yet gets its turn later. */
-  const maybePhoto = (i: number) => {
-    const { line } = beats[i];
-    if (line <= asked || line >= last) return;
-    asked = line;
-    if (used < Math.floor(((line + 1) / last) * wanted) && prints[used]) beats.splice(i + 1, 0, { line, photo: prints[used], tilt: used++ % 2 ? 1.6 : -1.8 });
-  };
+export async function messages(world: World, name: string, set: MessageSet) {
+  const lines = set.messages.map((m) => withName(m, name));
+  const last = Math.max(1, lines.length - 1);
 
   await world.go('messages', 6.5);
   const holder = el('div', { attrs: { 'aria-live': 'polite' } });
   holder.style.display = 'contents';
-  const hint = el('button', { className: 'hint', type: 'button' }, calm ? ui.tapHintCalm : ui.tapHint);
+  const hint = el('button', { className: 'hint', type: 'button' }, ui.tapHint);
   const s = scene('messages', holder, hint);
   void appear(hint, 1, 2);
 
   let i = 0;
-  while (i < beats.length) {
-    const beat = beats[i];
-    world.setLights(0.2 + 0.52 * (beat.line / last), 2.6);
-    world.orbit(beat.line / last, 7);
-
-    let node: HTMLElement;
-    let ms = 5600;
-    if (beat.text) {
-      node = el('p', { className: 'line' }, beat.text);
-      holder.replaceChildren(node);
-      ms = readingTime(beat.text);
-      void light(node, 1.5);
-    } else {
-      node = el('figure', {}, beat.photo!);
-      node.style.rotate = `${beat.tilt}deg`;
-      holder.replaceChildren(node);
-      void appear(node, 1.1);
-    }
-    const step = await turn(s, ms);
-    if (i >= 1 && !calm) void fade(hint, 0.6);
+  while (i < lines.length) {
+    world.setLights(0.2 + 0.52 * (i / last), 2.6);
+    world.orbit(i / last, 7);
+    const node = el('p', { className: 'line' }, lines[i]);
+    holder.replaceChildren(node);
+    void light(node, 1.5);
+    const step = await turn(s, readingTime(lines[i]));
+    if (i >= 1) void fade(hint, 0.6);
     await fade(node, step === 'waited' ? 0.8 : 0.35);
-    if (step !== 'back') maybePhoto(i);
     i = step === 'back' ? Math.max(0, i - 1) : i + 1;
   }
   s.remove();
@@ -265,7 +251,7 @@ function turn(area: HTMLElement, ms: number) {
     const tick = (now: number) => {
       if (over) return;
       const held = pressed && now - pressed > 250;
-      if (!held && !calm && !document.hidden) left -= Math.min(100, now - last);
+      if (!held && !document.hidden) left -= Math.min(100, now - last);
       last = now;
       if (left <= 0) end('waited');
       else requestAnimationFrame(tick);
@@ -282,14 +268,10 @@ const plain = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 
-/* 6. The letter types itself out against the stars. Reading on brings the view slowly back down to the tree. */
-export async function letter(world: World, name: string, set: MessageSet) {
-  world.setLights(0.78, 5);
-  await world.go('sky', 5.5);
-
+/** The letter, put together. `button` stands below the signature. */
+function writeLetter(name: string, set: MessageSet, button: HTMLElement) {
   const body = set.letter.trim().split(/\n\s*\n/).map((p) => el('p', {}, withName(p.trim(), name)));
   const secret = secretNotes.find((n) => n.names.some((x) => plain(x) === plain(name)));
-  const more = el('button', { className: 'tag more', type: 'button' }, ui.letterDone);
   const article = el(
     'article',
     {},
@@ -297,25 +279,51 @@ export async function letter(world: World, name: string, set: MessageSet) {
     ...body,
     el('p', { className: 'signed' }, signOff),
     el('p', { className: 'signed from' }, signedBy),
-    ...(secret ? [el('div', { className: calm ? 'secret begun' : 'secret' }, el('p', {}, ui.secretIntro), el('p', {}, withName(secret.note, name)))] : []),
-    more,
-    el('div', { className: 'drop' }),
+    ...(secret ? [el('div', { className: 'secret' }, el('p', {}, ui.secretIntro), el('p', {}, withName(secret.note, name)))] : []),
+    button,
   );
   const s = scene('letter', article);
   s.tabIndex = 0;
   s.setAttribute('aria-label', withName(ui.dear, name));
-  const hint = el('p', { className: 'hint' }, calm ? ui.scrollHint : ui.letterHint);
+  return { s, article };
+}
+
+/** The whole letter at once, for someone who wants to go back to it. */
+async function letterAgain(world: World, name: string, set: MessageSet) {
+  const back = el('button', { className: 'tag more', type: 'button' }, ui.letterClose);
+  const { s, article } = writeLetter(name, set, back);
+  article.querySelector('.secret')?.classList.add('begun');
+  article.append(el('div', { className: 'margin' }));
+  s.addEventListener('scroll', () => world.setLetter((s.scrollTop / Math.max(1, s.scrollHeight - s.clientHeight)) * 0.6), { passive: true });
+  s.focus({ preventScroll: true });
+  void appear(s, 1.4);
+  await new Promise<void>((ok) => {
+    back.addEventListener('click', () => ok(), { once: true });
+    s.addEventListener('keydown', (e) => e.key === 'Escape' && ok());
+  });
+  await leave(s, 0.7);
+}
+
+/* 6. The letter types itself out against the stars. Reading on brings the view slowly back down to the tree. */
+export async function letter(world: World, name: string, set: MessageSet) {
+  world.setLights(0.78, 5);
+  await world.go('sky', 5.5);
+
+  const more = el('button', { className: 'tag more', type: 'button' }, ui.letterDone);
+  const { s, article } = writeLetter(name, set, more);
+  article.append(el('div', { className: 'drop' }));
+  const hint = el('p', { className: 'hint' }, ui.letterHint);
   const over = scene('', hint);
   over.style.pointerEvents = 'none';
   void appear(s, 2.2);
   void appear(hint, 1.2, 3.5);
   s.focus({ preventScroll: true });
-  if (!calm) gsap.set(more, { autoAlpha: 0 });
+  gsap.set(more, { autoAlpha: 0 });
 
-  let typed = calm;
+  let typed = false;
   const typing = typeOut(s, [...article.querySelectorAll('p')], typingSpeed);
   // The hint has been read by then, and the page should be quiet
-  if (!calm) setTimeout(() => !typed && void fade(hint, 0.8), 11_000);
+  setTimeout(() => !typed && void fade(hint, 0.8), 11_000);
 
   await new Promise<void>((ok) => {
     let sliding = false;
@@ -335,7 +343,6 @@ export async function letter(world: World, name: string, set: MessageSet) {
     s.addEventListener('scroll', check, { passive: true });
     void typing.then((following) => {
       typed = true;
-      if (calm) return;
       void appear(more, 1.2, 0.4);
       const below = more.getBoundingClientRect().bottom - s.clientHeight * 0.8;
       if (following) {
@@ -351,8 +358,7 @@ export async function letter(world: World, name: string, set: MessageSet) {
       if (sliding) return;
       sliding = true;
       const end = s.scrollHeight - s.clientHeight;
-      if (calm) s.scrollTop = end;
-      else gsap.to(s, { scrollTop: end, duration: 4.2, ease: 'sine.inOut', overwrite: true });
+      gsap.to(s, { scrollTop: end, duration: 4.2, ease: 'sine.inOut', overwrite: true });
     });
   });
   over.remove();
@@ -362,7 +368,7 @@ export async function letter(world: World, name: string, set: MessageSet) {
 
 /* 7. One light is left, and it's theirs. */
 export async function star(world: World, sound: Sound, name: string, closing: string) {
-  await world.go('star', calm ? 1 : 2.4);
+  await world.go('star', 2.4);
   const p = el('p', {}, withName(ui.lastLight, name));
   const button = el('button', { className: 'tag', type: 'button' }, ui.lastLightButton);
   const touch = el('button', { className: 'touch', type: 'button', tabIndex: -1, attrs: { 'aria-hidden': 'true' } });
@@ -370,20 +376,25 @@ export async function star(world: World, sound: Sound, name: string, closing: st
   void light(p, 1.8);
   void appear(button, 1.2, 1.7);
   await new Promise<void>((ok) => {
-    button.addEventListener('click', () => ok(), { once: true });
-    touch.addEventListener('click', () => ok(), { once: true });
+    const lit = () => {
+      sound.chime();
+      sound.carols();
+      ok();
+    };
+    button.addEventListener('click', lit, { once: true });
+    touch.addEventListener('click', lit, { once: true });
   });
   void leave(s, 0.7);
-  sound.chime();
   void world.lightStar();
-  await wait(calm ? 800 : 1900);
+  await wait(1900);
   const wide = world.go('finale', 7.5);
   setTimeout(() => {
     world.flySleigh();
     sound.jingle();
-  }, calm ? 0 : 3800);
-  await wait(calm ? 1200 : 3600);
+  }, 3800);
+  await wait(3600);
 
+  world.lanterns(true);
   const words = el('p', {}, withName(closing, name));
   const c = scene('closing', words);
   await light(words, 3);
@@ -393,16 +404,50 @@ export async function star(world: World, sound: Sound, name: string, closing: st
 }
 
 /* 8. The scene stays alive for as long as they do. Resolves when they want another gift. */
-export async function finale(world: World, sound: Sound) {
+export async function finale(world: World, sound: Sound, name: string, set: MessageSet) {
   const status = el('p', { className: 'status', attrs: { role: 'status' } });
   const wishButton = el('button', { type: 'button' }, ui.wish);
+  const read = el('button', { type: 'button' }, ui.readAgain);
   const reply = el('button', { type: 'button' }, ui.reply);
   const again = el('button', { type: 'button' }, ui.again);
   const h = carol(ui.finale);
-  const nav = el('nav', {}, wishButton, reply, again);
-  const s = scene('finale', h, status, nav);
+  const invite = el('p', { className: 'invite' }, ui.touchSky);
+  const nav = el('nav', {}, wishButton, read, reply, again);
+  const s = scene('finale', h, invite, status, nav);
+  const over = new AbortController();
   void light(h, 2.6);
   void appear(nav, 1.6, 2.4);
+  void appear(invite, 1.6, 5);
+  world.lanterns(true);
+
+  // Every touch puts a star in the sky. The buttons step aside when nobody needs them.
+  let resting = 0;
+  const wake = () => {
+    clearTimeout(resting);
+    if (nav.style.pointerEvents) {
+      nav.style.pointerEvents = '';
+      gsap.to(nav, { opacity: 1, duration: 0.5, overwrite: true });
+    }
+    resting = window.setTimeout(() => {
+      if (s.dataset.away || nav.contains(document.activeElement)) return wake();
+      nav.style.pointerEvents = 'none';
+      gsap.to(nav, { opacity: 0, duration: 2, overwrite: true });
+    }, 14_000);
+  };
+  wake();
+  addEventListener('pointermove', wake, { signal: over.signal });
+  addEventListener('keydown', wake, { signal: over.signal });
+  addEventListener(
+    'pointerdown',
+    (e) => {
+      wake();
+      if (s.dataset.away || (e.target as Element).closest('button')) return;
+      world.touchSky(e.clientX / innerWidth, e.clientY / innerHeight);
+      sound.twinkle(1 - e.clientY / innerHeight);
+      void fade(invite, 1.2);
+    },
+    { signal: over.signal },
+  );
 
   const sleighs = setInterval(() => {
     if (document.hidden || s.dataset.away) return;
@@ -431,6 +476,17 @@ export async function finale(world: World, sound: Sound) {
     wishButton.focus({ preventScroll: true });
   });
 
+  read.addEventListener('click', async () => {
+    s.dataset.away = 'yes';
+    await fade(s, 0.7);
+    await world.go('sky', 3);
+    await letterAgain(world, name, set);
+    void world.go('finale', 4);
+    await appear(s, 1.4, 1.6);
+    delete s.dataset.away;
+    read.focus({ preventScroll: true });
+  });
+
   reply.addEventListener('click', async () => {
     const text = shuffled(replies)[0];
     if (navigator.share) {
@@ -451,11 +507,14 @@ export async function finale(world: World, sound: Sound) {
 
   await new Promise<void>((ok) => again.addEventListener('click', () => ok(), { once: true }));
   clearInterval(sleighs);
+  clearTimeout(resting);
+  over.abort();
   sound.stop(3);
+  world.lanterns(false);
   world.darkenStar();
   world.setLights(0, 3.2);
   await leave(s, 1);
-  await wait(calm ? 500 : 1600);
+  await wait(1600);
   world.resetGift();
   await world.go('gift', 5);
 }

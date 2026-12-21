@@ -1,5 +1,5 @@
 /* Types the letter out. The whole text is in place from the start, only unseen, so lines never jump. */
-import { calm, el } from './stage';
+import { el } from './stage';
 
 /** Short rests after a sentence or a comma, in milliseconds, like someone thinking while they write. */
 const RESTS: Record<string, number> = { '.': 240, '!': 240, '?': 280, ',': 80, ';': 120, ':': 160 };
@@ -14,7 +14,6 @@ const LINE = 0.6;
  * Resolves with true if the page was still following along at the end.
  */
 export function typeOut(page: HTMLElement, parts: HTMLElement[], perSecond: number) {
-  if (calm) return Promise.resolve(false);
 
   const rows = parts.map((node) => {
     const text = node.textContent ?? '';

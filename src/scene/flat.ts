@@ -2,7 +2,7 @@
 import { gsap } from 'gsap';
 import { SLEIGH_FRAMES, houses, moon as moonArt, pines, sleigh as sleighArt } from './art';
 import { canvas as sheet, clamp, lerp, rng, smooth } from './util';
-import type { Shot, World, WorldOptions } from './types';
+import type { Shot, World } from './types';
 
 const TAU = Math.PI * 2;
 
@@ -27,7 +27,7 @@ const VIEWS: Record<Shot, View> = {
 
 const mix = (a: number[], b: number[], t: number) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], t))).join(',')})`;
 
-export function createFlatWorld({ canvas, calm }: WorldOptions): World {
+export function createFlatWorld(canvas: HTMLCanvasElement): World {
   const g = canvas.getContext('2d')!;
   const veil = document.createElement('div');
   veil.className = 'veil';
@@ -82,6 +82,9 @@ export function createFlatWorld({ canvas, calm }: WorldOptions): World {
   const cam: View = { ...VIEWS.opening };
   const fly = { t: -1 };
   const wish = { t: 0 };
+  const floats = { show: 0, since: 0 };
+  const paper = Array.from({ length: 16 }, (_, i) => ({ x: r(), wait: i * 2.6 + r() * 2, rise: 34 + r() * 18, s: 0.7 + r() * 0.6, p: r() * TAU }));
+  let touched: { x: number; y: number; born: number }[] = [];
   let shot: Shot = 'opening';
   let letter = 0;
   let w = 1;
@@ -115,7 +118,7 @@ export function createFlatWorld({ canvas, calm }: WorldOptions): World {
     const dt = last ? Math.min(60, now - last) / 1000 : 0.016;
     last = now;
     time += dt;
-    fall += dt * mood.fall * (calm ? 0.4 : 1);
+    fall += dt * mood.fall;
     const v = { ...cam };
     if (shot === 'sky') {
       const t = smooth(0.62, 1, letter);
@@ -162,6 +165,14 @@ export function createFlatWorld({ canvas, calm }: WorldOptions): World {
       g.drawImage(santa, 0, 240 * f, 1024, 240, sx, sy, sw, (sw * 240) / 1024);
     }
 
+    // Stars people added themselves
+    g.globalCompositeOperation = 'lighter';
+    for (const s of touched) {
+      const flash = Math.exp(-(time - s.born) * 1.8);
+      glow(s.x * w, s.y * h, 9 + flash * 46, '255,226,180', 0.75 + 0.25 * flash);
+    }
+    g.globalCompositeOperation = 'source-over';
+
     // Hills and village
     const hill = (base: number, amp: number, freq: number, seed: number, fill: string) => {
       g.fillStyle = fill;
@@ -192,6 +203,29 @@ export function createFlatWorld({ canvas, calm }: WorldOptions): World {
       g.globalCompositeOperation = 'source-over';
     }
     hill(1.95, 0.35, 0.3, 0.4, mix([44, 78, 126], [92, 88, 138], W));
+    // Lanterns, on their way up behind the trees
+    if (floats.show > 0.01) {
+      for (const f of paper) {
+        const age = time - floats.since - f.wait;
+        if (age < 0) continue;
+        const t = (age % f.rise) / f.rise;
+        const a = floats.show * smooth(0, 0.05, t) * smooth(1, 0.7, t);
+        const s = f.s * u * 0.62;
+        const x = (f.x + 0.012 * Math.sin(time * 0.3 + f.p)) * w;
+        const y = lerp(Y(2.2), -s * 2, t);
+        g.globalCompositeOperation = 'lighter';
+        glow(x, y, s * 1.8, '255,140,60', 0.4 * a);
+        g.globalCompositeOperation = 'source-over';
+        g.globalAlpha = a;
+        g.fillStyle = '#f0924a';
+        g.beginPath();
+        g.moveTo(x - s * 0.24, y + s * 0.42);
+        g.bezierCurveTo(x - s * 0.5, y - s * 0.5, x + s * 0.5, y - s * 0.5, x + s * 0.24, y + s * 0.42);
+        g.fill();
+        g.globalAlpha = 1;
+        glow(x, y + s * 0.3, s * 0.4, '255,232,170', 0.9 * a);
+      }
+    }
     for (const t of forest) {
       const th = t.h * u;
       g.globalAlpha = 0.92;
@@ -265,7 +299,7 @@ export function createFlatWorld({ canvas, calm }: WorldOptions): World {
   const gift = (u: number, X: (x: number) => number, Y: (y: number) => number) => {
     const p = box.hold;
     const o = smooth(0, 1, box.open);
-    const shake = calm || o ? 0 : Math.sin(time * 47) * 0.014 * p * p;
+    const shake = o ? 0 : Math.sin(time * 47) * 0.014 * p * p;
     const bright = Math.max(p * p * 0.75, box.glow);
     const s = 1.36;
     const x0 = X(-s / 2 + shake);
@@ -342,26 +376,16 @@ export function createFlatWorld({ canvas, calm }: WorldOptions): World {
       };
       if (shot === 'sky') Object.assign(cam, VIEWS.star);
       if (next !== 'sky') settle();
-      if (calm) {
-        await done(
-          gsap
-            .timeline()
-            .to(veil, { opacity: 1, duration: 0.5 })
-            .add(() => void Object.assign(cam, VIEWS[next]))
-            .to(veil, { opacity: 0, duration: 0.9 }),
-        );
-      } else {
-        await done(gsap.to(cam, { ...VIEWS[next], duration: seconds, ease: 'sine.inOut' }));
-      }
+      await done(gsap.to(cam, { ...VIEWS[next], duration: seconds, ease: 'sine.inOut' }));
       settle();
     },
     orbit() {},
     setHold(p) {
       box.hold = p;
-      if (!calm) mood.fall = lerp(1, -1.5, smooth(0.05, 0.85, p));
+      mood.fall = lerp(1, -1.5, smooth(0.05, 0.85, p));
     },
     async openGift() {
-      gsap.to(box, { open: 1, duration: calm ? 1 : 2.4, ease: 'power2.out' });
+      gsap.to(box, { open: 1, duration: 2.4, ease: 'power2.out' });
       gsap.fromTo(box, { glow: 1.2 }, { glow: 0.45, duration: 4 });
       gsap.to(mood, { fall: 1, duration: 4 });
       await new Promise((ok) => setTimeout(ok, 1300));
@@ -377,8 +401,14 @@ export function createFlatWorld({ canvas, calm }: WorldOptions): World {
     lightStar: () => done(gsap.to(mood, { star: 1, warm: 1, lit: 1, moon: 1, duration: 3.2, ease: 'sine.inOut' })),
     darkenStar: () => void gsap.to(mood, { star: 0, duration: 1.5 }),
     flySleigh() {
-      if (!calm) gsap.fromTo(fly, { t: 0 }, { t: 1, duration: 12, ease: 'none', onComplete: () => void (fly.t = -1) });
+      gsap.fromTo(fly, { t: 0 }, { t: 1, duration: 12, ease: 'none', onComplete: () => void (fly.t = -1) });
     },
+    lanterns(on) {
+      if (on && floats.show < 0.01) floats.since = time;
+      if (!on) touched = [];
+      gsap.to(floats, { show: on ? 1 : 0, duration: 2.5, overwrite: true });
+    },
+    touchSky: (x, y) => void (touched = [...touched.slice(-59), { x, y, born: time }]),
     async shootingStar() {
       await done(gsap.fromTo(wish, { t: 0 }, { t: 1, duration: 1.9, ease: 'sine.in' }));
       wish.t = 0;

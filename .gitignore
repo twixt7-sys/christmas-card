@@ -4,8 +4,3 @@ dist
 .DS_Store
 Thumbs.db
 *.local
-
-# Original photos stay on your computer. They can contain the place they were taken.
-# Only the resized copies in src/generated/photos are published.
-your-files/photos/*
-!your-files/photos/README.md

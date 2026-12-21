@@ -21,14 +21,11 @@ Then open the address it shows. To jump straight to one part while you edit, add
 | How fast the letter types itself | `typingSpeed` in `src/words.ts` |
 | Every message, letter, first line and button | `src/words.ts` |
 | A private line for one friend | `secretNotes` in `src/words.ts` |
-| Photos | Drop them into `your-files/photos` |
-| Your song | Drop it into `your-files/music` |
+| The music at the end | Replace `src/music/carols.mp3` with another MP3 of the same name |
 
 In the texts, `{name}` turns into the name your friend typed.
 
 Secret notes only appear when that name is typed, but they are part of a public page. Someone who knows how to look through a page's code could find them, so don't put anything truly private there.
-
-For a friend who gets dizzy from movement, add `?calm` to the end of the link. The camera then fades between views instead of travelling.
 
 ## Publish it with GitHub Pages
 
@@ -43,3 +40,9 @@ The page asks search engines not to list it. Anyone who has the link can still o
 ## What is saved
 
 The typed name, the sound setting and which messages were already shown are kept in your friend's own browser, so they get a different message each time. Nothing is sent anywhere.
+
+## Music
+
+A music box plays "Silent Night" (Franz Xaver Gruber, 1818) while the letter is read. When the star is lit, a piano plays "O Holy Night" (Adolphe Adam, 1847), "The First Noel" and "Auld Lang Syne" (both traditional). The melodies are in the public domain, and the arrangements were made for this card.
+
+The piano is the [Salamander Grand Piano](https://archive.org/details/SalamanderGrandPianoV3) by Alexander Holm, used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

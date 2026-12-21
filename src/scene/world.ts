@@ -1,11 +1,11 @@
 import { gsap } from 'gsap';
 import * as THREE from 'three';
-import { buildShootingStar, buildSleigh, buildSnow, buildSparks } from './air';
+import { buildLanterns, buildShootingStar, buildSleigh, buildSnow, buildSparks, buildTouches } from './air';
 import { buildGift, buildPresents } from './gift';
 import { buildLandscape, buildSky } from './landscape';
 import { clamp, lerp, shared, smooth } from './shared';
 import { TREE_TOP, buildTree } from './tree';
-import type { Shot, World, WorldOptions } from './types';
+import type { Shot, World } from './types';
 
 /**
  * One camera position. The camera sits `d` away from a target, turned `az` degrees around it
@@ -70,7 +70,7 @@ function timed<T>(name: string, make: () => T): T {
 /** Lets the opening words keep moving while the valley is being built. */
 const breathe = () => new Promise<void>((ok) => setTimeout(ok, 0));
 
-export async function createWorld({ canvas, calm }: WorldOptions): Promise<World> {
+export async function createWorld(canvas: HTMLCanvasElement): Promise<World> {
   const level = quality();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -93,7 +93,10 @@ export async function createWorld({ canvas, calm }: WorldOptions): Promise<World
   const sparks = buildSparks(level);
   const sleigh = timed('sleigh', buildSleigh);
   const wishStar = buildShootingStar();
-  scene.add(sky.group, land.group, tree.group, gift.group, buildPresents(), snow.points, sparks.points, sleigh.mesh, sleigh.trail, wishStar.mesh);
+  const lights = buildLanterns(level);
+  const touches = buildTouches();
+  sky.group.add(...touches.parts);
+  scene.add(lights.points, sky.group, land.group, tree.group, gift.group, buildPresents(), snow.points, sparks.points, sleigh.mesh, sleigh.trail, wishStar.mesh);
 
   const hemi = new THREE.HemisphereLight('#6f93cf', '#1b2c4c', 0.9);
   const moonlight = new THREE.DirectionalLight('#a9c6ff', 1.5);
@@ -136,6 +139,7 @@ export async function createWorld({ canvas, calm }: WorldOptions): Promise<World
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     const [a, b] = MOON;
+    lights.uniforms.uSpread.value = lerp(15, 40, wide);
     sky.placeMoon(lerp(a[0], b[0], wide), lerp(a[1], b[1], wide), lerp(a[2], b[2], wide));
     if (!gsap.isTweening(cam) && !inLetter) Object.assign(cam, framed(shot));
   };
@@ -143,7 +147,7 @@ export async function createWorld({ canvas, calm }: WorldOptions): Promise<World
   /* ---- Drawing ---- */
   const target = new THREE.Vector3();
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
-  if (!calm && matchMedia('(hover: hover)').matches) {
+  if (matchMedia('(hover: hover)').matches) {
     addEventListener('pointermove', (e) => {
       pointer.tx = (e.clientX / innerWidth) * 2 - 1;
       pointer.ty = (e.clientY / innerHeight) * 2 - 1;
@@ -181,9 +185,8 @@ export async function createWorld({ canvas, calm }: WorldOptions): Promise<World
 
     pointer.x = lerp(pointer.x, pointer.tx, 0.03);
     pointer.y = lerp(pointer.y, pointer.ty, 0.03);
-    const sway = calm ? 0 : 1;
-    const az = THREE.MathUtils.degToRad(cam.az + sway * (Math.sin(time * 0.17) * 0.5 + pointer.x * 1.4));
-    const el = THREE.MathUtils.degToRad(cam.el + sway * (Math.sin(time * 0.13 + 1) * 0.3 + pointer.y * 0.7));
+    const az = THREE.MathUtils.degToRad(cam.az + Math.sin(time * 0.17) * 0.5 + pointer.x * 1.4);
+    const el = THREE.MathUtils.degToRad(cam.el + Math.sin(time * 0.13 + 1) * 0.3 + pointer.y * 0.7);
     target.set(cam.tx, cam.ty, cam.tz);
     camera.position.set(
       cam.tx + cam.d * Math.sin(az) * Math.cos(el),
@@ -200,9 +203,10 @@ export async function createWorld({ canvas, calm }: WorldOptions): Promise<World
     sky.group.position.copy(camera.position);
     camera.getWorldDirection(target);
     snow.uniforms.uCentre.value.copy(camera.position).addScaledVector(target, 10);
-    snow.uniforms.uFall.value += dt * mood.fall * (calm ? 0.45 : 0.95);
+    snow.uniforms.uFall.value += dt * mood.fall * 0.95;
 
-    gift.update(time, calm);
+    if (lights.points.visible) lights.uniforms.uAge.value += dt;
+    gift.update(time);
     tree.update(time);
     land.update();
     sleigh.update(time, camera);
@@ -238,15 +242,6 @@ export async function createWorld({ canvas, calm }: WorldOptions): Promise<World
     inLetter = next === 'sky';
     if (inLetter) letter = letterNow = 0;
     gsap.killTweensOf(cam);
-    if (calm) {
-      return done(
-        gsap
-          .timeline()
-          .to(veil, { opacity: 1, duration: 0.5 })
-          .add(() => void Object.assign(cam, framed(next)))
-          .to(veil, { opacity: 0, duration: 0.9 }),
-      );
-    }
     if (inLetter) {
       inLetter = false;
       return done(gsap.to(cam, { ...framed(next), duration: seconds, ease: 'sine.inOut' })).then(() => {
@@ -265,29 +260,28 @@ export async function createWorld({ canvas, calm }: WorldOptions): Promise<World
     orbit(progress, seconds) {
       orbit = progress;
       if (shot !== 'messages') return;
-      if (calm) return;
       gsap.to(cam, { ...framed('messages'), duration: seconds, ease: 'sine.inOut', overwrite: true });
     },
     setHold(progress) {
       gift.state.hold = progress;
       // The snow slows, stops and begins to rise while the gift is held
-      if (!calm) mood.fall = lerp(1, -1.5, smooth(0.05, 0.85, progress));
+      mood.fall = lerp(1, -1.5, smooth(0.05, 0.85, progress));
     },
     async openGift() {
-      gsap.to(gift.state, { open: 1, duration: calm ? 1.2 : 2.9, ease: calm ? 'none' : 'power2.out' });
+      gsap.to(gift.state, { open: 1, duration: 2.9, ease: 'power2.out' });
       gsap.fromTo(gift.state, { glow: 0.55 }, { glow: 0.72, duration: 0.5, ease: 'power2.out' });
       gsap.to(gift.state, { glow: 0.36, duration: 5, delay: 0.7, ease: 'sine.inOut' });
       gsap.fromTo(gift.state, { beam: 0 }, { beam: 0.24, duration: 0.9, ease: 'power2.out' });
       gsap.to(gift.state, { beam: 0.1, duration: 6, delay: 1.6, ease: 'sine.inOut' });
       gsap.to(mood, { fall: 1, duration: 4, delay: 0.8, ease: 'sine.inOut' });
-      sparks.points.visible = !calm;
+      sparks.points.visible = true;
       gsap.fromTo(sparks.uniforms.uBurst, { value: 0 }, {
         value: 1,
         duration: 8.5,
         ease: 'none',
         onComplete: () => void (sparks.points.visible = false),
       });
-      await new Promise((ok) => setTimeout(ok, calm ? 600 : 1300));
+      await new Promise((ok) => setTimeout(ok, 1300));
     },
     resetGift() {
       gsap.killTweensOf([gift.state, sparks.uniforms.uBurst]);
@@ -311,20 +305,32 @@ export async function createWorld({ canvas, calm }: WorldOptions): Promise<World
       letter = clamp(progress);
     },
     lightStar() {
-      gsap.to(mood, { star: 1, duration: calm ? 1 : 3.2, ease: 'power2.out' });
-      return done(gsap.to(mood, { warm: 1, moon: 1, lit: 1, duration: calm ? 1 : 3.6, ease: 'sine.inOut' }));
+      gsap.to(mood, { star: 1, duration: 3.2, ease: 'power2.out' });
+      return done(gsap.to(mood, { warm: 1, moon: 1, lit: 1, duration: 3.6, ease: 'sine.inOut' }));
     },
     darkenStar: () => void gsap.to(mood, { star: 0, duration: 1.5 }),
     flySleigh() {
-      if (calm) return;
       const [a, b] = MOON;
       const spread = lerp(23, 42, wide);
       sleigh.fly(time, lerp(a[0], b[0], wide) - lerp(1.5, 6, wide), lerp(a[1], b[1], wide), spread, lerp(11.5, 15, wide));
     },
     async shootingStar() {
       Object.assign(wishStar.flight, { t: 0, from: [lerp(-15, -30, wide), lerp(40, 33, wide)], to: [lerp(12, 22, wide), lerp(25, 19, wide)] });
-      await done(gsap.to(wishStar.flight, { t: 1, duration: calm ? 2.6 : 1.9, ease: 'sine.in' }));
+      await done(gsap.to(wishStar.flight, { t: 1, duration: 1.9, ease: 'sine.in' }));
       wishStar.flight.t = 0;
+    },
+    lanterns(on) {
+      const { uShow, uAge } = lights.uniforms;
+      if (on && !lights.points.visible) {
+        uAge.value = 0;
+        lights.points.visible = true;
+      }
+      gsap.to(uShow, { value: on ? 1 : 0, duration: 2.5, overwrite: true, onComplete: () => void (lights.points.visible = on) });
+      if (!on) touches.clear();
+    },
+    touchSky(x, y) {
+      target.set(x * 2 - 1, 1 - y * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+      touches.add(target, time);
     },
     setRunning(on) {
       if (on === running) return;
@@ -335,12 +341,12 @@ export async function createWorld({ canvas, calm }: WorldOptions): Promise<World
   };
 
   // Compile everything now so nothing stutters when it first appears
-  sleigh.mesh.visible = sleigh.trail.visible = sparks.points.visible = true;
+  sleigh.mesh.visible = sleigh.trail.visible = sparks.points.visible = lights.points.visible = true;
   const start = performance.now();
   await renderer.compileAsync(scene, camera);
   if (import.meta.env.DEV) performance.measure('compile', { start, end: performance.now() });
   sleigh.stop();
-  sparks.points.visible = false;
+  sparks.points.visible = lights.points.visible = false;
   renderer.setAnimationLoop(draw);
   return world;
 }

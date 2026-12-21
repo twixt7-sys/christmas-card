@@ -1,12 +1,6 @@
 /* Small building blocks for putting words on the screen and waiting for people. */
 import { gsap } from 'gsap';
 
-/**
- * A gentler version without camera movement, for friends who get dizzy from motion: add ?calm to the link.
- * It isn't switched on by a phone's own setting, because many people have that on without knowing it.
- */
-export const calm = new URLSearchParams(location.search).has('calm');
-
 const story = document.getElementById('story')!;
 
 export function el<K extends keyof HTMLElementTagNameMap>(
@@ -33,7 +27,6 @@ const finished = (t: gsap.core.Tween) => new Promise<void>((ok) => t.eventCallba
 
 /** Words appear as if a light passes over them. */
 export function light(node: HTMLElement, seconds = 1.8, delay = 0) {
-  if (calm) return finished(gsap.fromTo(node, { opacity: 0 }, { opacity: 1, duration: 0.7, delay }));
   node.classList.add('lit');
   node.classList.remove('whole');
   node.style.setProperty('--p', '0');
@@ -76,6 +69,15 @@ export function waitOrTap(ms: number) {
     addEventListener('pointerup', end);
     addEventListener('keydown', key);
   });
+}
+
+export function shuffled<T>(items: T[]) {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
 }
 
 /** A comfortable time to read something, for slower readers too. */

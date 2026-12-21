@@ -270,3 +270,125 @@ export function buildShootingStar() {
   };
 }
 const d2 = new THREE.Vector3();
+
+/** Paper lanterns let go in the village. Each one drifts up at its own pace until it's lost among the stars. */
+export function buildLanterns(quality: number) {
+  const n = [18, 30, 44][quality];
+  const r = rng(24);
+  const seeds = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) seeds.set([(i + r() * 0.8) / n, r(), r(), r()], i * 4);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
+  const uniforms = { ...shared, uAge: { value: 0 }, uShow: { value: 0 }, uSpread: { value: 30 } };
+  const points = new THREE.Points(
+    g,
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms,
+      vertexShader: /* glsl */ `
+        attribute vec4 aSeed; uniform float uAge, uTime, uPointScale, uShow, uSpread; varying float vA; varying float vFlame;
+        void main() {
+          float age = uAge - aSeed.x * 30.0;
+          float t = max(age, 0.0) / (46.0 + aSeed.y * 24.0);
+          t = fract(t);
+          float z = mix(-22.0, -58.0, aSeed.z);
+          float x = (fract(aSeed.w * 7.13 + floor(max(age, 0.0) / 60.0) * 0.37) - 0.5) * 2.0 * uSpread * mix(0.62, 1.1, aSeed.z);
+          float y = 0.6 + 34.0 * (t * 0.72 + t * t * 0.28);
+          x += sin(uTime * 0.17 + aSeed.w * 40.0) * 0.9 + t * 5.0;
+          vec4 mv = viewMatrix * vec4(x, y, z, 1.0);
+          vA = uShow * step(0.0, age) * smoothstep(0.0, 0.035, t) * smoothstep(1.0, 0.72, t);
+          vFlame = 0.86 + 0.14 * sin(uTime * (2.3 + aSeed.y * 2.0) + aSeed.w * 60.0);
+          gl_PointSize = clamp(mix(3.3, 4.4, aSeed.y) * uPointScale / -mv.z, 6.0, 190.0);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float vA; varying float vFlame;
+        void main() {
+          vec2 p = (gl_PointCoord - 0.5) * vec2(2.0, -2.0) * 1.6;
+          float wide = mix(0.17, 0.27, smoothstep(-0.34, 0.2, p.y)) * sqrt(max(0.0, 1.0 - pow(max(0.0, (p.y - 0.14) / 0.24), 2.0)));
+          float body = smoothstep(0.035, -0.02, abs(p.x) - wide) * smoothstep(-0.36, -0.33, p.y) * step(p.y, 0.38);
+          float flame = exp(-(p.x * p.x * 26.0 + (p.y + 0.27) * (p.y + 0.27) * 9.0));
+          float round = 1.0 - 0.45 * pow(abs(p.x) / max(wide, 0.01), 2.0);
+          vec3 paper = mix(vec3(0.86, 0.24, 0.05), vec3(1.0, 0.72, 0.3), clamp(flame * 1.25, 0.0, 1.0)) * round;
+          float halo = exp(-dot(p, p) * 5.2) * 0.2 * smoothstep(1.5, 0.7, length(p));
+          vec3 c = paper * body * (0.62 + flame * 0.7) + vec3(1.0, 0.45, 0.14) * halo;
+          gl_FragColor = vec4(c * vA * vFlame, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  points.frustumCulled = false;
+  points.renderOrder = 1;
+  points.visible = false;
+  return { points, uniforms };
+}
+
+/** Stars that people put in the sky themselves, each with a flash as it appears. */
+export function buildTouches() {
+  const n = 60;
+  const make = (stays: boolean) => {
+    const g = new THREE.BufferGeometry();
+    const position = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+    const born = new THREE.BufferAttribute(new Float32Array(n).fill(-1e4), 1);
+    g.setAttribute('position', position);
+    g.setAttribute('aBorn', born);
+    const points = new THREE.Points(
+      g,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        depthTest: stays,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uTime: shared.uTime, uPointScale: shared.uPointScale },
+        vertexShader: /* glsl */ `
+          attribute float aBorn; uniform float uTime, uPointScale; varying float vA; varying float vSpin;
+          void main() {
+            float age = uTime - aBorn;
+            float flash = smoothstep(0.0, 0.09, age) * exp(-max(age, 0.0) * ${stays ? '1.6' : '2.6'});
+            float alive = step(0.0, aBorn + 5e3) * step(0.0, age);
+            float on = ${stays ? 'smoothstep(0.0, 0.7, age) * (0.72 + 0.28 * sin(uTime * 1.7 + aBorn * 9.0))' : '0.0'};
+            vA = alive * (on + flash * 1.1);
+            vSpin = aBorn * 3.7;
+            gl_PointSize = uPointScale * (${stays ? '0.03' : '0.0'} + 0.085 * flash) * alive;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: /* glsl */ `
+          varying float vA; varying float vSpin;
+          void main() {
+            vec2 p = (gl_PointCoord - 0.5) * 2.0;
+            float d = length(p);
+            float rays = exp(-abs(p.x) * 26.0) * exp(-abs(p.y) * 3.6) + exp(-abs(p.y) * 26.0) * exp(-abs(p.x) * 3.6);
+            float c = exp(-d * d * 60.0) * 1.3 + exp(-d * 6.5) * 0.4 + rays * 0.75;
+            gl_FragColor = vec4(mix(vec3(1.0, 0.74, 0.4), vec3(1.0, 0.97, 0.9), exp(-d * 5.0)) * c * smoothstep(1.0, 0.55, d) * vA, 1.0);
+            #include <colorspace_fragment>
+          }`,
+      }),
+    );
+    points.frustumCulled = false;
+    points.renderOrder = stays ? -5 : 8;
+    return { points, position, born };
+  };
+  const stars = make(true);
+  const flashes = make(false);
+  const next = { star: 0, flash: 0 };
+  return {
+    /** Both belong to the sky, which travels with the camera. */
+    parts: [stars.points, flashes.points],
+    add(dir: THREE.Vector3, time: number) {
+      const put = (to: typeof stars, i: number) => {
+        to.position.setXYZ(i, dir.x * 150, dir.y * 150, dir.z * 150);
+        to.born.setX(i, time);
+        to.position.needsUpdate = to.born.needsUpdate = true;
+      };
+      put(flashes, next.flash++ % n);
+      if (dir.y > 0.02) put(stars, next.star++ % n);
+    },
+    clear() {
+      stars.born.array.fill(-1e4);
+      stars.born.needsUpdate = true;
+    },
+  };
+}

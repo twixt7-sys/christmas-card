@@ -1,7 +1,9 @@
 /*
-  Plays your song if there is one in your-files/music.
-  Otherwise a small music box plays "Silent Night" (Franz Xaver Gruber, 1818, public domain).
+  A small music box plays "Silent Night" (Franz Xaver Gruber, 1818) while the messages and the letter are read.
+  When the star is lit, a piano takes over with "O Holy Night" (Adolphe Adam, 1847), "The First Noel" and
+  "Auld Lang Syne" (both traditional), and then starts again. All of them are in the public domain.
 */
+import carolsFile from '../music/carols.mp3';
 
 type Note = [pitch: number, beats: number];
 
@@ -28,22 +30,29 @@ const CHORDS = [C, C, C, C, G7, G7, C, C, F, F, C, C, F, F, C, C, G7, G7, C, C, 
 const BEAT = 0.66;
 const BARS = CHORDS.length + 1;
 
+/** Notes that fit all three carols, from low to high. */
+const SKY_NOTES = [72, 74, 79, 81, 84, 86, 91, 93, 96];
+
+/** Something that plays: straight to the speaker, and into the echo of the room. */
+interface Voice {
+  dry: GainNode;
+  echo: GainNode;
+}
+
 export class Sound {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
-  private music!: GainNode;
-  private room!: ConvolverNode;
+  private box!: Voice;
+  private bells!: Voice;
+  private piano!: GainNode;
   private song: HTMLAudioElement | null = null;
+  private playing: 'nothing' | 'box' | 'carols' = 'nothing';
   private timer = 0;
-  private wanted = false;
   private pass = 0;
   private startAt = 0;
   private nextBar = 0;
 
-  constructor(
-    private url: string | undefined,
-    public muted: boolean,
-  ) {}
+  constructor(public muted: boolean) {}
 
   /** Must run inside a tap or key press. Phones refuse to play sound otherwise. */
   unlock() {
@@ -62,9 +71,6 @@ export class Sound {
     this.out = ctx.createGain();
     this.out.gain.value = this.muted ? 0 : 1;
     this.out.connect(ctx.destination);
-    this.music = ctx.createGain();
-    this.music.gain.value = 0;
-    this.music.connect(this.out);
 
     const seconds = 3.4;
     const echo = ctx.createBuffer(2, ctx.sampleRate * seconds, ctx.sampleRate);
@@ -72,67 +78,88 @@ export class Sound {
       const d = echo.getChannelData(ch);
       for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.8);
     }
-    this.room = ctx.createConvolver();
-    this.room.buffer = echo;
+    const room = ctx.createConvolver();
+    room.buffer = echo;
     const wet = ctx.createGain();
     wet.gain.value = 0.5;
-    this.room.connect(wet).connect(this.music);
+    room.connect(wet).connect(this.out);
+    const voice = (level: number): Voice => {
+      const dry = ctx.createGain();
+      const into = ctx.createGain();
+      dry.gain.value = into.gain.value = level;
+      dry.connect(this.out);
+      into.connect(room);
+      return { dry, echo: into };
+    };
+    this.box = voice(0);
+    this.bells = voice(0.8);
+    this.piano = ctx.createGain();
+    this.piano.gain.value = 0;
+    this.piano.connect(this.out);
     void ctx.resume();
 
-    if (this.url) {
-      const el = new Audio(this.url);
-      el.loop = true;
-      el.preload = 'auto';
-      el.addEventListener('error', () => {
-        this.song = null;
-        if (this.wanted) this.musicBox();
-      });
-      ctx.createMediaElementSource(el).connect(this.music);
-      this.song = el;
-      // A short silent start now, so the real start doesn't need another tap
-      el.play().then(
-        () => {
-          if (!this.wanted) {
-            el.pause();
-            el.currentTime = 0;
-          }
-        },
-        () => {},
-      );
-    }
+    const el = new Audio(carolsFile);
+    el.loop = true;
+    el.preload = 'auto';
+    el.addEventListener('error', () => {
+      this.song = null;
+      if (this.playing === 'carols') this.start(); // The music box goes on instead
+    });
+    ctx.createMediaElementSource(el).connect(this.piano);
+    this.song = el;
+    // A short silent start now, so the real start doesn't need another tap
+    el.play().then(
+      () => {
+        if (this.playing === 'carols') return;
+        el.pause();
+        el.currentTime = 0;
+      },
+      () => {},
+    );
   }
 
+  private glide(gain: AudioParam, to: number, seconds: number) {
+    const now = this.ctx!.currentTime;
+    const from = gain.value;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(from, now);
+    gain.linearRampToValueAtTime(to, now + seconds);
+  }
+  private quietBox(seconds: number) {
+    this.glide(this.box.dry.gain, 0, seconds);
+    this.glide(this.box.echo.gain, 0, seconds);
+    setTimeout(() => this.playing !== 'box' && clearInterval(this.timer), seconds * 1000);
+  }
+
+  /** The music box, from the moment the gift opens. */
   start() {
-    this.wanted = true;
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    this.music.gain.cancelScheduledValues(now);
-    this.music.gain.setValueAtTime(this.song ? 0.0001 : 0.8, now);
-    this.music.gain.linearRampToValueAtTime(this.song ? 0.9 : 0.8, now + 2.5);
-    if (this.song) {
-      this.song.currentTime = 0;
-      this.song.play().catch(() => {
-        // Still blocked: try again the next time they touch the screen
-        addEventListener('pointerup', () => this.wanted && void this.song?.play().catch(() => {}), { once: true });
-      });
-    } else {
-      this.musicBox();
-    }
+    this.playing = 'box';
+    if (!this.ctx) return;
+    this.glide(this.box.dry.gain, 0.8, 0.05);
+    this.glide(this.box.echo.gain, 0.8, 0.05);
+    this.musicBox();
+  }
+
+  /** The piano takes over. Call it inside the tap that lights the star. The file begins with a short silence, for the chime. */
+  carols() {
+    const el = this.song;
+    if (!this.ctx || !el) return; // The music box simply plays on
+    this.playing = 'carols';
+    this.quietBox(3);
+    this.glide(this.piano.gain, 0.95, 0.4);
+    el.currentTime = 0;
+    el.play().catch(() => {
+      // Still blocked: try again the next time they touch the screen
+      addEventListener('pointerup', () => this.playing === 'carols' && void el.play().catch(() => {}), { once: true });
+    });
   }
 
   stop(seconds: number) {
-    this.wanted = false;
+    this.playing = 'nothing';
     if (!this.ctx) return;
-    const now = this.ctx.currentTime;
-    this.music.gain.cancelScheduledValues(now);
-    this.music.gain.setValueAtTime(this.music.gain.value, now);
-    this.music.gain.linearRampToValueAtTime(0, now + seconds);
-    setTimeout(() => {
-      if (this.wanted) return;
-      clearInterval(this.timer);
-      this.song?.pause();
-    }, seconds * 1000);
+    this.quietBox(seconds);
+    this.glide(this.piano.gain, 0, seconds);
+    setTimeout(() => this.playing !== 'carols' && this.song?.pause(), seconds * 1000);
   }
 
   setMuted(on: boolean) {
@@ -145,7 +172,7 @@ export class Sound {
     if (!this.ctx) return;
     if (on) {
       void this.ctx.resume();
-      if (this.wanted) void this.song?.play().catch(() => {});
+      if (this.playing === 'carols') void this.song?.play().catch(() => {});
     } else {
       this.song?.pause();
       void this.ctx.suspend();
@@ -156,7 +183,14 @@ export class Sound {
   chime() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + 0.05;
-    [72, 76, 79, 84, 88, 91, 96].forEach((n, i) => this.tine(n, t + i * 0.13, 0.1 + i * 0.008, 3.2));
+    [72, 76, 79, 84, 88, 91, 96].forEach((n, i) => this.tine(this.bells, n, t + i * 0.13, 0.1 + i * 0.008, 3.2));
+  }
+
+  /** One bell for a star they put in the sky themselves. The higher the star, the higher the note. */
+  twinkle(height: number) {
+    if (!this.ctx) return;
+    const i = Math.round(Math.min(1, Math.max(0, height)) * (SKY_NOTES.length - 1));
+    this.tine(this.bells, SKY_NOTES[i], this.ctx.currentTime + 0.01, 0.13, 3);
   }
 
   /** Sleigh bells passing in the distance. */
@@ -192,12 +226,12 @@ export class Sound {
 
   /* ---- The music box ---- */
 
-  private tine(note: number, at: number, loud: number, ring: number) {
+  private tine(to: Voice, note: number, at: number, loud: number, ring: number) {
     const ctx = this.ctx!;
     const f = 440 * Math.pow(2, (note - 69) / 12);
     const e = ctx.createGain();
-    e.connect(this.music);
-    e.connect(this.room);
+    e.connect(to.dry);
+    e.connect(to.echo);
     e.gain.setValueAtTime(0, at);
     e.gain.linearRampToValueAtTime(loud, at + 0.004);
     e.gain.exponentialRampToValueAtTime(0.0001, at + ring);
@@ -229,7 +263,7 @@ export class Sound {
       g.gain.setValueAtTime(0, at);
       g.gain.linearRampToValueAtTime(loud, at + seconds * 0.45);
       g.gain.linearRampToValueAtTime(0.0001, at + seconds * 1.25);
-      o.connect(g).connect(this.room);
+      o.connect(g).connect(this.box.echo);
       o.start(at);
       o.stop(at + seconds * 1.3);
     }
@@ -266,18 +300,18 @@ export class Sound {
       if (beat >= bar * 3 && beat < bar * 3 + 3) {
         const t = at + (beat - bar * 3) * BEAT + human();
         const up = kind === 2 ? 24 : 12;
-        this.tine(note + up, t, 0.17, 2.6);
-        if (kind === 2) this.tine(note + 12, t + 0.012, 0.09, 2.4);
+        this.tine(this.box, note + up, t, 0.17, 2.6);
+        if (kind === 2) this.tine(this.box, note + 12, t + 0.012, 0.09, 2.4);
       }
       beat += beats;
     }
-    this.tine(chord[0] + 12, at + human(), 0.1, 2.8);
+    this.tine(this.box, chord[0] + 12, at + human(), 0.1, 2.8);
     if (kind > 0) {
       const steps = [1, 2, 3, 2, 1];
-      steps.forEach((s, i) => this.tine(chord[s] + 12, at + (i + 1) * 0.5 * BEAT + human(), 0.045, 1.7));
+      steps.forEach((s, i) => this.tine(this.box, chord[s] + 12, at + (i + 1) * 0.5 * BEAT + human(), 0.045, 1.7));
     } else {
-      this.tine(chord[2] + 12, at + BEAT + human(), 0.05, 1.9);
-      this.tine(chord[3] + 12, at + 2 * BEAT + human(), 0.05, 1.9);
+      this.tine(this.box, chord[2] + 12, at + BEAT + human(), 0.05, 1.9);
+      this.tine(this.box, chord[3] + 12, at + 2 * BEAT + human(), 0.05, 1.9);
     }
     this.pad(chord, at, 3 * BEAT, kind > 0 ? 0.03 : 0.018);
   }

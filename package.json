@@ -4,10 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "photos": "node scripts/prepare-photos.mjs",
-    "predev": "npm run photos",
     "dev": "vite",
-    "prebuild": "npm run photos",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },
@@ -20,7 +17,6 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
-    "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   }
