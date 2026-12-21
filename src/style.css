@@ -1,0 +1,552 @@
+:root {
+  --night: #050b1c;
+  --snow: #eef4fb;
+  --frost: #b9cce4;
+  --candle: #ffd79b;
+  --ember: #2a1410;
+  --text: 'Alegreya Variable', 'Iowan Old Style', Georgia, serif;
+  --carol: 'Grenze Gotisch Variable', 'Alegreya Variable', Georgia, serif;
+  --edge: max(1.75rem, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--night);
+}
+
+body {
+  color: var(--snow);
+  font: 500 1.25rem/1.5 var(--text);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#world,
+.veil,
+.flash {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#world {
+  display: block;
+}
+.veil {
+  background: var(--night);
+  pointer-events: none;
+}
+.flash {
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 60%, #fff3d6, #ffcf82 40%, transparent 78%);
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+:focus-visible {
+  outline: 2px solid var(--candle);
+  outline-offset: 6px;
+  border-radius: 2px;
+}
+
+/* ---- Scenes ---- */
+
+.scene {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  padding: 0 var(--edge);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 0 1.4em rgb(4 9 24 / 0.75), 0 1px 3px rgb(4 9 24 / 0.55);
+}
+
+/* Words appear as if a light passes over them. */
+.lit {
+  --p: 1;
+  -webkit-mask-image: linear-gradient(100deg, #000 calc(var(--p) * 150% - 50%), transparent calc(var(--p) * 150%));
+  mask-image: linear-gradient(100deg, #000 calc(var(--p) * 150% - 50%), transparent calc(var(--p) * 150%));
+  /* Room for shadows and tall letters inside the mask */
+  padding: 0.35em 0.5em;
+  margin: -0.35em -0.5em;
+}
+.lit.whole {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.opening {
+  justify-content: center;
+  padding-bottom: 16dvh;
+}
+.opening p {
+  max-width: 19ch;
+  font-size: clamp(2rem, 1.35rem + 2.9vw, 3.5rem);
+  line-height: 1.2;
+}
+
+.name {
+  justify-content: flex-start;
+  padding-top: clamp(4.5rem, 21dvh, 14rem);
+}
+.name form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 25rem);
+}
+.name label {
+  max-width: 17ch;
+  font-size: clamp(1.7rem, 1.3rem + 1.7vw, 2.5rem);
+  line-height: 1.2;
+}
+.name input {
+  width: 100%;
+  margin-top: 1.6rem;
+  padding: 0.3rem 0.25rem;
+  border: 0;
+  border-bottom: 2px solid var(--frost);
+  border-radius: 0;
+  background: none;
+  color: var(--candle);
+  caret-color: var(--candle);
+  font-size: 1.9rem;
+  text-align: center;
+  transition: border-color 0.3s;
+}
+.name input:focus {
+  outline: 0;
+  border-color: var(--candle);
+}
+.name .problem {
+  min-height: 1.5em;
+  margin-top: 0.6rem;
+  font-size: 1.1rem;
+  color: var(--candle);
+}
+.name .tag {
+  margin-top: 0.7rem;
+}
+
+/* A paper gift tag: the one kind of button that moves the story on. */
+.tag {
+  position: relative;
+  min-height: 3.25rem;
+  padding: 0.6rem 1.7rem 0.7rem 3.1rem;
+  color: var(--ember);
+  font-weight: 600;
+  font-size: 1.3rem;
+  line-height: 1.2;
+  text-shadow: none;
+  background:
+    radial-gradient(circle at 1.75rem 50%, transparent 0.3rem, #b3202c 0.34rem 0.52rem, transparent 0.56rem),
+    var(--candle);
+  -webkit-mask: radial-gradient(circle at 1.75rem 50%, transparent 0.3rem, #000 0.34rem);
+  mask: radial-gradient(circle at 1.75rem 50%, transparent 0.3rem, #000 0.34rem);
+  clip-path: polygon(1.15rem 0, 100% 0, 100% 100%, 1.15rem 100%, 0 calc(100% - 1rem), 0 1rem);
+  transition: background-color 0.25s;
+}
+.tag:hover,
+.tag:focus-visible {
+  background-color: #ffe9c6;
+}
+/* The tag's shape would cut off a normal outline */
+.tag:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 3px #b3202c;
+}
+
+.greeting {
+  justify-content: flex-start;
+  padding-top: 19dvh;
+}
+.carol {
+  max-width: 13ch;
+  font: 500 clamp(3.1rem, 2rem + 5.6vw, 6.5rem) / 0.98 var(--carol);
+  color: var(--candle);
+  overflow-wrap: anywhere;
+}
+.carol.long {
+  max-width: 17ch;
+  font-size: clamp(2.3rem, 1.6rem + 3.6vw, 4.5rem);
+  line-height: 1.04;
+}
+.greeting .sub {
+  margin-top: 1.4rem;
+  font-size: clamp(1.4rem, 1.2rem + 0.9vw, 1.9rem);
+}
+
+.gift {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.gift .how {
+  position: absolute;
+  top: 20dvh;
+  max-width: 14ch;
+  font-size: clamp(1.7rem, 1.35rem + 1.5vw, 2.4rem);
+  line-height: 1.2;
+}
+.gift .hold {
+  position: absolute;
+  top: 60%;
+  left: 50%;
+  width: min(86vw, 30rem);
+  height: min(52dvh, 30rem);
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  border-radius: 1.5rem;
+}
+
+/* ---- Messages ---- */
+
+.messages {
+  align-items: flex-start;
+  text-align: left;
+  padding-top: 13dvh;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.messages .line {
+  max-width: 17ch;
+  font-size: clamp(2.05rem, 1.55rem + 2.3vw, 3.4rem);
+  line-height: 1.16;
+}
+.messages figure {
+  align-self: center;
+  max-width: min(78vw, 26rem);
+  padding: 0.7rem 0.7rem 0.75rem;
+  background: #f3efe6;
+  color: var(--ember);
+  text-shadow: none;
+  box-shadow: 0 1.4rem 3.4rem rgb(2 6 18 / 0.6);
+}
+.messages figure img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 46dvh;
+  margin: 0 auto;
+  -webkit-user-drag: none;
+}
+.hint {
+  position: absolute;
+  bottom: max(1.5rem, calc(env(safe-area-inset-bottom) + 0.75rem));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 90vw;
+  padding: 0.6rem 1rem;
+  font-size: 1.1rem;
+  line-height: 1.2;
+  text-shadow: none;
+  background: rgb(5 11 28 / 0.72);
+  border-radius: 0.4rem;
+}
+
+/* ---- Letter ---- */
+
+.letter {
+  display: block;
+  padding: 0;
+  text-align: left;
+  text-wrap: wrap;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(transparent 5.5dvh, #000 13dvh, #000 86dvh, transparent);
+  mask-image: linear-gradient(transparent 5.5dvh, #000 13dvh, #000 86dvh, transparent);
+}
+.letter::-webkit-scrollbar {
+  display: none;
+}
+.letter article {
+  max-width: 35rem;
+  margin: 0 auto;
+  padding: 24dvh var(--edge) 0;
+  font-size: clamp(1.32rem, 1.22rem + 0.42vw, 1.55rem);
+  line-height: 1.56;
+}
+.letter p + p {
+  margin-top: 1.15em;
+}
+.letter .dear {
+  margin-bottom: 0.9em;
+  font-size: 1.5em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.letter .signed {
+  margin-top: 1.5em;
+  font-size: 1.5em;
+  font-style: italic;
+  line-height: 1.2;
+}
+.letter .signed + .from {
+  margin-top: 0.8em;
+}
+.letter .secret {
+  margin-top: 2.4em;
+  padding-left: 1.1em;
+  border-left: 3px solid transparent;
+  transition: border-color 1s;
+}
+.letter .secret.begun {
+  border-color: #c62a35;
+}
+/* Words that haven't been typed yet hold their place without being seen */
+.letter .rest {
+  color: transparent;
+  text-shadow: none;
+}
+.letter .rest.now::before {
+  content: '';
+  position: absolute;
+  width: 2px;
+  height: 1.15em;
+  margin: 0.2em 0 0 1px;
+  background: var(--candle);
+}
+.letter .rest.in {
+  color: inherit;
+  text-shadow: inherit;
+  transition: color 0.9s;
+}
+.letter .more {
+  margin: 3.4rem 0 0;
+}
+.letter .drop {
+  height: 135dvh;
+}
+
+/* ---- Star and ending ---- */
+
+.star {
+  justify-content: flex-start;
+  padding-top: 12dvh;
+}
+.star p {
+  max-width: 16ch;
+  font-size: clamp(1.9rem, 1.45rem + 2vw, 3rem);
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+.star .touch {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9rem;
+  height: 9rem;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+.star .tag {
+  position: absolute;
+  bottom: max(9dvh, calc(env(safe-area-inset-bottom) + 2rem));
+}
+
+.closing {
+  justify-content: flex-start;
+  padding-top: 10dvh;
+}
+.closing p {
+  max-width: 23ch;
+  font-size: clamp(1.75rem, 1.3rem + 2vw, 2.9rem);
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+}
+
+.finale {
+  justify-content: flex-start;
+  padding-top: 10dvh;
+  pointer-events: none;
+}
+.finale nav {
+  position: absolute;
+  bottom: max(1.1rem, calc(env(safe-area-inset-bottom) + 0.5rem));
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0 1rem;
+  pointer-events: auto;
+}
+.finale nav button {
+  min-height: 2.9rem;
+  padding: 0.3rem 1.05rem;
+  font-size: 1.2rem;
+  font-weight: 600;
+  text-shadow: none;
+  background: rgb(5 11 28 / 0.78);
+  border-radius: 0.4rem;
+}
+.finale nav button:hover {
+  color: var(--candle);
+}
+.finale .status:empty {
+  display: none;
+}
+.finale .status {
+  position: absolute;
+  bottom: 8.6rem;
+  max-width: 90vw;
+  padding: 0.5rem 1rem;
+  text-shadow: none;
+  background: rgb(5 11 28 / 0.78);
+  border-radius: 0.4rem;
+}
+
+.wish {
+  justify-content: flex-start;
+  padding-top: 15dvh;
+}
+.wish p {
+  max-width: 18ch;
+  font-size: clamp(1.9rem, 1.45rem + 2vw, 3rem);
+  line-height: 1.2;
+}
+
+.sound {
+  position: fixed;
+  z-index: 5;
+  top: max(0.6rem, env(safe-area-inset-top));
+  right: max(0.6rem, env(safe-area-inset-right));
+  width: 3rem;
+  height: 3rem;
+  padding: 0.75rem;
+  opacity: 0;
+  filter: drop-shadow(0 0 6px rgb(4 9 24 / 0.8));
+}
+.sound svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.sound .waves {
+  transition: opacity 0.25s;
+}
+.sound[aria-pressed='true'] .waves {
+  opacity: 0;
+}
+.sound .slash {
+  opacity: 0;
+}
+.sound[aria-pressed='true'] .slash {
+  opacity: 1;
+}
+
+@media (min-aspect-ratio: 1/1) {
+  /* Short and wide, so the words stay above the star and Santa */
+  .star p {
+    max-width: 27ch;
+  }
+  .closing {
+    padding-top: 6dvh;
+  }
+  .closing p {
+    max-width: 44ch;
+    font-size: clamp(1.45rem, 0.9rem + 1.9vw, 2.6rem);
+  }
+  .finale {
+    padding-top: 7dvh;
+  }
+  .messages {
+    justify-content: center;
+    padding: 0 0 8dvh 9vw;
+  }
+  .messages .line {
+    max-width: 15ch;
+  }
+  .messages figure {
+    align-self: flex-start;
+    max-width: 38vw;
+  }
+  .messages figure img {
+    max-height: 58dvh;
+  }
+  .closing,
+  .finale {
+    padding-top: 7dvh;
+  }
+  .closing p {
+    max-width: 30ch;
+  }
+  .finale .carol {
+    max-width: none;
+  }
+  .gift .how {
+    top: 13dvh;
+    max-width: none;
+  }
+  .finale .status {
+    bottom: 5rem;
+  }
+}
+
+/* Phones held sideways */
+@media (max-height: 30rem) and (min-aspect-ratio: 1/1) {
+  .closing p {
+    max-width: 58ch;
+    font-size: 1.4rem;
+  }
+  .name {
+    padding-top: 1.5rem;
+  }
+  .name input {
+    margin-top: 0.5rem;
+    font-size: 1.5rem;
+  }
+  .opening p,
+  .messages .line,
+  .star p,
+  .closing p {
+    font-size: 1.6rem;
+  }
+  .carol,
+  .carol.long {
+    font-size: 2.8rem;
+  }
+  .star {
+    align-items: flex-start;
+    padding-top: 18dvh;
+  }
+}
+
+/* The smallest phones: keep button words on one line */
+@media (max-width: 22rem) {
+  .tag {
+    padding-right: 1rem;
+    font-size: 1.15rem;
+    white-space: nowrap;
+  }
+}
