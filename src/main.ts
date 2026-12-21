@@ -64,6 +64,8 @@ async function main() {
 
   const sound = new Sound(song, remembered.muted);
   const building = buildWorld();
+  // The slanted letters are only needed for the signature. Loading them now means they're ready by then.
+  void document.fonts.load('italic 500 32px "Alegreya Variable"').catch(() => {});
   await Promise.race([Promise.all([document.fonts.load('500 32px "Alegreya Variable"'), document.fonts.load('500 32px "Grenze Gotisch Variable"')]), wait(2500)]);
 
   // While editing: /?from=letter starts there. Also gift, messages, star and finale.
